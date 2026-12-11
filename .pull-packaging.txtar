@@ -5,10 +5,11 @@
     "cask": {},
     "arch": {},
     "nix": {},
+    "scoop": {},
+    "winget": {},
+    "chocolatey": {},
     "ebuild-binary": {
       "category": "app-text"
     }
   }
 }
--- adoption-blockers.txt --
-Use GoReleaser archive declarations for optional docs; verify native 386/amd64/arm64 and new Homebrew recipes. Wire producer release attachment; do not remove existing overlay updater before verified receiver adoption.
