@@ -9,7 +9,8 @@
     "winget": {},
     "chocolatey": {},
     "ebuild-binary": {
-      "category": "app-text"
+      "category": "app-text",
+      "dodoc": ["LICENSE", "README.md"]
     }
   }
 }
