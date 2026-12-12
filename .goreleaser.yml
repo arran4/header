@@ -55,24 +55,13 @@ nfpms:
     section: default
     priority: optional
 
-homebrew_casks:
-  - description: Extract and inspect web metadata from your terminal.
-    homepage: https://github.com/arran4/header
-    repository:
-      owner: arran4
-      name: homebrew-tap
-      branch: "{{.ProjectName}}-{{.Version}}"
-      token: "{{ .Env.TAP_GITHUB_TOKEN }}"
-      pull_request:
-        enabled: true
-        draft: false
-    commit_author:
-      name: goreleaserbot
-      email: bot@goreleaser.com
-
 changelog:
   sort: asc
   filters:
     exclude:
       - '^docs:'
       - '^test:'
+
+release:
+  draft: true
+  prerelease: auto

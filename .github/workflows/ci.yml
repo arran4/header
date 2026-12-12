@@ -167,6 +167,21 @@ jobs:
           distribution: goreleaser
           version: v2.19.0
           args: check
+      - name: Generate package candidates from historical release
+        if: github.event_name == 'pull_request'
+        uses: arran4/pull-packager@v0.1.3
+        with:
+          version: v0.1.3
+          mode: release
+          tag: v0.0.6
+          output: candidate
+      - name: Verify package candidates
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          jq -e '([.files[].target] | unique | sort) == ["arch","cask","chocolatey","ebuild","nix","scoop","winget"]' candidate/pull-packager-index.json
+          grep -F 'binary "header"' candidate/header-cask.rb
+          test -s candidate/header-bin-0.0.6.ebuild
 
   goreleaser:
     name: GoReleaser
@@ -186,6 +201,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Prepare semantic version tag for manual release
+        id: prepare
         if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'release-major' || inputs.mode == 'release-minor' || inputs.mode == 'release-patch') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -198,21 +214,37 @@ jobs:
         env:
           RELEASE_MODE: ${{ inputs.mode }}
           EVENT_NAME: ${{ github.event_name }}
-          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+
         run: |
           set -euo pipefail
           args='release --clean'
+          if [[ "$GITHUB_REF" == refs/tags/*-test* ]]; then args+=' --snapshot'; fi
           if [[ "$EVENT_NAME" == 'workflow_dispatch' ]]; then
             case "$RELEASE_MODE" in
               release-test|release-rc|release-alpha) args+=' --snapshot' ;;
             esac
           fi
-          if [[ -z "$TAP_GITHUB_TOKEN" ]]; then
-            echo 'TAP_GITHUB_TOKEN unavailable: skipping Homebrew publishing'
-            args+=' --skip=homebrew'
-          fi
           echo "args=$args" >> "$GITHUB_OUTPUT"
+      - id: release-context
+        if: ${{ !contains(steps.release-args.outputs.args, '--snapshot') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.prepare.outputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]
+          [[ "$(git rev-parse "refs/tags/$TAG^{commit}")" == "$GITHUB_SHA" ]]
+          stable=false
+          existing=false
+          [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || stable=true
+          if gh release view "$TAG" --json isDraft --jq '.isDraft == false' 2>/dev/null | grep -qx true; then
+            existing=true
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "stable=$stable" >> "$GITHUB_OUTPUT"
+          echo "existing=$existing" >> "$GITHUB_OUTPUT"
       - name: Run GoReleaser
+        if: steps.release-context.outputs.existing != 'true'
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
@@ -220,4 +252,34 @@ jobs:
           args: ${{ steps.release-args.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ steps.release-context.outputs.tag }}
+      - name: Attach package definitions
+        if: steps.release-context.outputs.stable == 'true' && steps.release-context.outputs.existing != 'true'
+        uses: arran4/pull-packager@v0.1.3
+        with:
+          version: v0.1.3
+          mode: release
+          tag: ${{ steps.release-context.outputs.tag }}
+          upload: 'true'
+      - name: Verify stable index and publish draft
+        if: steps.release-context.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release-context.outputs.tag }}
+          STABLE: ${{ steps.release-context.outputs.stable }}
+          EXISTING: ${{ steps.release-context.outputs.existing }}
+        run: |
+          set -euo pipefail
+          if [[ "$STABLE" == true ]]; then
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' EXIT
+            gh release download "$TAG" --pattern pull-packager-index.json --dir "$tmp"
+            jq -e --arg tag "$TAG" '.tag == $tag and ([.files[].target] | unique | sort) == ["arch","cask","chocolatey","ebuild","nix","scoop","winget"]' "$tmp/pull-packager-index.json"
+            if [[ "$EXISTING" != true ]]; then cmp candidate/pull-packager-index.json "$tmp/pull-packager-index.json"; fi
+          fi
+          [[ "$EXISTING" != true ]] || exit 0
+          if [[ "$STABLE" == true ]]; then
+            gh release edit "$TAG" --draft=false
+          else
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
+          fi
