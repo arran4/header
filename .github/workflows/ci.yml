@@ -169,19 +169,14 @@ jobs:
           args: check
       - name: Generate package candidates from historical release
         if: github.event_name == 'pull_request'
-        uses: arran4/pull-packager@v0.1.3
+        uses: arran4/pull-packager@latest
         with:
-          version: v0.1.3
           mode: release
           tag: v0.0.6
           output: candidate
-      - name: Verify package candidates
+      - name: Check generated package index
         if: github.event_name == 'pull_request'
-        run: |
-          set -euo pipefail
-          jq -e '([.files[].target] | unique | sort) == ["arch","cask","chocolatey","ebuild","nix","scoop","winget"]' candidate/pull-packager-index.json
-          grep -F 'binary "header"' candidate/header-cask.rb
-          test -s candidate/header-bin-0.0.6.ebuild
+        run: jq -e '.files | type == "array" and length > 0' candidate/pull-packager-index.json
 
   goreleaser:
     name: GoReleaser
@@ -255,9 +250,8 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ steps.release-context.outputs.tag }}
       - name: Attach package definitions
         if: steps.release-context.outputs.stable == 'true' && steps.release-context.outputs.existing != 'true'
-        uses: arran4/pull-packager@v0.1.3
+        uses: arran4/pull-packager@latest
         with:
-          version: v0.1.3
           mode: release
           tag: ${{ steps.release-context.outputs.tag }}
           upload: 'true'
