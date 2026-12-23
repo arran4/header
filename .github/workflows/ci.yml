@@ -172,11 +172,15 @@ jobs:
         uses: arran4/pull-packager@latest
         with:
           mode: release
-          tag: v0.0.6
+          tag: v0.0.9
           output: candidate
+          upload: 'false'
       - name: Check generated package index
         if: github.event_name == 'pull_request'
-        run: jq -e '.files | type == "array" and length > 0' candidate/pull-packager-index.json
+        run: |
+          jq -e '.tag == "v0.0.9" and any(.files[]; .target == "ebuild" and .path == "app-text/header-bin/header-bin-0.0.9.ebuild")' candidate/pull-packager-index.json
+          bash -n candidate/header-bin-0.0.9.ebuild
+          grep -Fx 'DESCRIPTION="Go CLI and library for website metadata"' candidate/header-bin-0.0.9.ebuild
 
   goreleaser:
     name: GoReleaser
