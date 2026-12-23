@@ -10,6 +10,7 @@
     "chocolatey": {},
     "ebuild-binary": {
       "category": "app-text",
+      "description": "Go CLI and library for website metadata",
       "dodoc": ["LICENSE", "README.md"]
     }
   }
