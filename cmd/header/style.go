@@ -5,9 +5,10 @@ package main
 import (
 	"flag"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
+
+	"github.com/arran4/header/cmd"
 )
 
 var _ Cmd = (*Style)(nil)
@@ -25,16 +26,22 @@ type UsageDataStyle struct {
 }
 
 func (c *Style) Usage() {
-	err := executeUsage(os.Stderr, "style_usage.txt", UsageDataStyle{c, false})
+	err := executeUsage(c.outputStderr(), "style_usage.txt", UsageDataStyle{c, false})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error generating usage: %s\n", err)
+		fmt.Fprintf(c.outputStderr(), "Error generating usage: %s\n", err)
 	}
 }
 
+func (c *Style) usageError(kind cmd.UsageErrorKind, flag string, cause error, format string, args ...any) error {
+	return newUsageError(c.commandPath(), kind, flag, cause, format, args...)
+}
+
+func (c *Style) commandPath() string { return "header style" }
+
 func (c *Style) UsageRecursive() {
-	err := executeUsage(os.Stderr, "style_usage.txt", UsageDataStyle{c, true})
+	err := executeUsage(c.outputStderr(), "style_usage.txt", UsageDataStyle{c, true})
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error generating usage: %s\n", err)
+		fmt.Fprintf(c.outputStderr(), "Error generating usage: %s\n", err)
 	}
 }
 
@@ -66,7 +73,7 @@ func (c *Style) Execute(args []string) (err error) {
 			_ = hasValue
 			switch name {
 			default:
-				return fmt.Errorf("unknown flag: --%s", name)
+				return c.usageError(cmd.UsageUnknownFlag, name, nil, "unknown flag: --%s", name)
 			}
 		} else if strings.HasPrefix(arg, "-") && arg != "-" {
 			// Short flags
@@ -79,12 +86,25 @@ func (c *Style) Execute(args []string) (err error) {
 				}
 				found := false
 				if !found {
-					return fmt.Errorf("unknown flag: -%s", char)
+					return c.usageError(cmd.UsageUnknownFlag, char, nil, "unknown flag: -%s", char)
 				}
 			}
 		} else {
 			remainingArgs = append(remainingArgs, args[i:]...)
 			break
+		}
+	}
+
+	isHelpRequest := !dashDashSeen && len(remainingArgs) > 0 && (remainingArgs[0] == "help" || remainingArgs[0] == "usage")
+	if !isHelpRequest && !dashDashSeen {
+		for _, arg := range remainingArgs {
+			if arg == "--" {
+				break
+			}
+			if arg == "-h" || arg == "--help" {
+				isHelpRequest = true
+				break
+			}
 		}
 	}
 
@@ -94,7 +114,15 @@ func (c *Style) Execute(args []string) (err error) {
 		}
 	}
 
+	if isHelpRequest && len(remainingArgs) > 0 {
+		c.Usage()
+		return nil
+	}
+
 	c.Usage()
+	if len(remainingArgs) > 0 {
+		return c.usageError(cmd.UsageUnknownCommand, "", nil, "unknown command: %s", remainingArgs[0])
+	}
 
 	return nil
 }
@@ -106,6 +134,7 @@ func (c *RootCmd) NewStyle() *Style {
 		Flags:       set,
 		SubCommands: make(map[string]func() Cmd),
 	}
+	set.SetOutput(v.outputStderr())
 	set.Usage = v.Usage
 
 	{
@@ -123,7 +152,29 @@ func (c *RootCmd) NewStyle() *Style {
 	v.SubCommands["help"] = func() Cmd {
 		return &InternalCommand{
 			Exec: func(args []string) error {
-				if slices.Contains(args, "-deep") {
+				deep := slices.Contains(args, "-deep")
+				var target []string
+				for _, arg := range args {
+					if arg == "-deep" {
+						continue
+					}
+					if arg == "-h" || arg == "--help" {
+						continue
+					}
+					target = append(target, arg)
+				}
+				if len(target) > 0 {
+					if sub, ok := v.SubCommands[target[0]]; ok && target[0] != "help" && target[0] != "usage" {
+						nextArgs := append([]string{"help"}, target[1:]...)
+						if deep {
+							nextArgs = append(nextArgs, "-deep")
+						}
+						return sub().Execute(nextArgs)
+					}
+					v.Usage()
+					return v.usageError(cmd.UsageUnknownCommand, "", nil, "unknown command: %s", target[0])
+				}
+				if deep {
 					v.UsageRecursive()
 					return nil
 				}
@@ -136,7 +187,29 @@ func (c *RootCmd) NewStyle() *Style {
 	v.SubCommands["usage"] = func() Cmd {
 		return &InternalCommand{
 			Exec: func(args []string) error {
-				if slices.Contains(args, "-deep") {
+				deep := slices.Contains(args, "-deep")
+				var target []string
+				for _, arg := range args {
+					if arg == "-deep" {
+						continue
+					}
+					if arg == "-h" || arg == "--help" {
+						continue
+					}
+					target = append(target, arg)
+				}
+				if len(target) > 0 {
+					if sub, ok := v.SubCommands[target[0]]; ok && target[0] != "help" && target[0] != "usage" {
+						nextArgs := append([]string{"usage"}, target[1:]...)
+						if deep {
+							nextArgs = append(nextArgs, "-deep")
+						}
+						return sub().Execute(nextArgs)
+					}
+					v.Usage()
+					return v.usageError(cmd.UsageUnknownCommand, "", nil, "unknown command: %s", target[0])
+				}
+				if deep {
 					v.UsageRecursive()
 					return nil
 				}

@@ -1,5 +1,3 @@
-exec header lint-rule-lists list
+exec header lint-rule-lists
 stdout 'Available Lint Lists:'
-
-exec header lint-rule-lists list-rules
 stdout 'Available Lint Rules:'

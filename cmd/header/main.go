@@ -2,43 +2,15 @@
 
 package main
 
-// Regenerate from the repository root with go generate ./... .
-
-import (
-	"fmt"
-	"os"
-
-	"github.com/arran4/header/cmd"
-)
-
-var (
-	version = "dev"
-	commit  = "none"
-	date    = "unknown"
-)
+import "os"
 
 // Provenance
 var (
-	GeneratorVersion = "v0.0.31"
+	GeneratorVersion = "v0.0.37"
 	GeneratedAt      = ""
 	ProjectCommit    = ""
 )
 
 func main() {
-	root, err := NewRoot("header", version, commit, date)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
-	}
-
-	if err := root.Execute(os.Args[1:]); err != nil {
-		if e, ok := err.(*cmd.ErrExitCode); ok {
-			if e.Err != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", e.Err)
-			}
-			os.Exit(e.Code)
-		}
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
-	}
+	os.Exit(generatedRun(os.Args[1:], os.Stderr))
 }
