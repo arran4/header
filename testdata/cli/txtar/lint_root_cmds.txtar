@@ -1,11 +1,16 @@
-exec header lint-rule-lists list
+exec header lint-rule-lists
 stdout 'Available Lint Lists:'
 stdout 'recommended: \[consistency, html, images, opengraph, twitter, cors, cloudflare\]'
-
-exec header lint-rule-lists list-rules
 stdout 'Available Lint Rules:'
 stdout 'consistency: Metadata Consistency Checks'
 
-exec header lint-rules list
+exec header lint-rules
 stdout 'Available Lint Rules:'
 stdout 'consistency: Metadata Consistency Checks'
+
+! exec header lint-rule-lists list
+stderr 'expected at most 0 positional arguments, got 1'
+! exec header lint-rule-lists list-rules
+stderr 'expected at most 0 positional arguments, got 1'
+! exec header lint-rules list
+stderr 'expected at most 0 positional arguments, got 1'
